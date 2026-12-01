@@ -1,4 +1,4 @@
-"""Thin wrapper around wecom-aibot-python-sdk's long-connection bot.
+"""Thin wrapper around wecom-aibot-sdk's long-connection bot.
 
 One :class:`WeComClient` maps to one configured group and therefore one WeCom
 robot. It extracts the sender and text content from incoming frames, delegates
@@ -13,7 +13,10 @@ path.
 
 Reconnect (exponential backoff capped at 30s) is delegated to the SDK by
 setting ``max_reconnect_attempts=-1``; the ``disconnected`` / ``reconnecting``
-/ ``error`` events are surfaced here only for logging.
+/ ``error`` events are surfaced here only for logging. One exception: when the
+server pushes ``event.disconnected_event`` (another client connected with the
+same credentials), the SDK deliberately stops reconnecting — that case is
+logged as an error so a silently offline group is visible in the logs.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ import asyncio
 import logging
 from typing import Awaitable, Callable, Mapping, Optional, Sequence
 
-from aibot import WSClient, WSClientOptions, generate_req_id
+from wecom_aibot_sdk import WSClient, generate_req_id
 
 from .attachment import Attachment, KIND_DOCUMENT, KIND_IMAGE
 from .constants import ERROR_REPLY, FILE_DOWNLOAD_FAILED_REPLY
@@ -49,11 +52,9 @@ class WeComClient:
         self._group_id = group_id
         self._handler = handler
         self._client = WSClient(
-            WSClientOptions(
-                bot_id=robot_id,
-                secret=robot_secret,
-                max_reconnect_attempts=-1,  # infinite reconnect with backoff
-            )
+            bot_id=robot_id,
+            secret=robot_secret,
+            max_reconnect_attempts=-1,  # infinite reconnect with backoff
         )
 
         self._client.on("message.text", self._on_text)
@@ -61,6 +62,7 @@ class WeComClient:
         self._client.on("message.image", self._on_image)
         self._client.on("message.file", self._on_file)
         self._client.on("message.mixed", self._on_mixed)
+        self._client.on("event.disconnected_event", self._on_displaced)
         self._client.on("disconnected", self._on_disconnected)
         self._client.on("reconnecting", self._on_reconnecting)
         self._client.on("error", self._on_error)
@@ -111,6 +113,18 @@ class WeComClient:
     def _on_disconnected(self, reason) -> None:
         logger.warning(
             "WeCom connection lost (group=%s): %s", self._group_id, reason
+        )
+
+    def _on_displaced(self, frame) -> None:
+        # Another process connected with the same credentials: the server
+        # disconnects the old connection and the SDK stops auto-reconnecting
+        # (reconnecting would just be displaced again). The frame body is not
+        # logged to keep it free of any payload.
+        logger.error(
+            "WeCom connection displaced by a new connection with the same "
+            "credentials (group=%s); this group stays offline until the "
+            "process restarts",
+            self._group_id,
         )
 
     def _on_reconnecting(self, attempt) -> None:
@@ -177,9 +191,8 @@ class WeComClient:
         """Download and decrypt one WeCom media item into an Attachment."""
         if not media.get("url"):
             raise ValueError("media item has no url")
-        data, filename = await self._client.download_file(
-            media.get("url"), media.get("aeskey")
-        )
+        result = await self._client.download_file(media.get("url"), media.get("aeskey"))
+        data, filename = result["buffer"], result.get("filename")
         name = (filename or "").strip().strip('"') or fallback_name
         return Attachment(filename=name, data=data, kind=kind)
 
@@ -213,5 +226,5 @@ class WeComClient:
     async def connect(self) -> None:
         await self._client.connect()
 
-    def disconnect(self) -> None:
-        self._client.disconnect()
+    async def disconnect(self) -> None:
+        await self._client.disconnect()

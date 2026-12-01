@@ -20,7 +20,7 @@ WeCom account name is sent to Dify as `wx_<account>` to scope conversations.
 - `admin_server.py` — authenticated aiohttp admin web UI over the groups table (login/rate limit/masked secrets); page assets live in `src/web/static/` (packaged via package-data).
 - `session_manager.py` — `SessionManager`/`GroupPool`/`Session` (TTL, per-group cap, LRU eviction, reset, optional sweeper).
 - `dify_client.py` — async `DifyClient` (streaming chat + file upload) plus pure `iter_sse_events`/`accumulate_stream`/`parse_upload_payload`; `DifyError`.
-- `wecom_client.py` — thin wrapper around `wecom-aibot-python-sdk` (`WSClient`); downloads/decrypts media (image/file/mixed) into `Attachment`s.
+- `wecom_client.py` — thin wrapper around `wecom-aibot-sdk` (`WSClient`); downloads/decrypts media (image/file/mixed) into `Attachment`s.
 - `message_handler.py` — routes message → session → Dify → reply; owns `handle()` and `handler_for(group_id)`; uploads attachments under the same `wx_<account>` user that references them.
 - `attachment.py` — frozen `Attachment` dataclass (`filename`/`data`/`kind`) shared between wecom_client (producer) and message_handler (consumer).
 - `constants.py` — `RESET_REPLY` / `ERROR_REPLY` plus the file-related replies and default file query.

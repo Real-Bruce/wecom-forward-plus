@@ -6,10 +6,10 @@ from src.wecom_client import WeComClient
 
 
 class FakeSdkClient:
-    """Stand-in for aibot.WSClient exposing only what routing touches."""
+    """Stand-in for wecom_aibot_sdk.WSClient exposing only what routing touches."""
 
     def __init__(self, downloads=None, error=None):
-        # downloads maps url -> (data, filename); error is raised instead.
+        # downloads maps url -> {"buffer": bytes, "filename": str | None}.
         self.downloads = downloads or {}
         self.error = error
 
@@ -113,7 +113,7 @@ async def test_on_image_downloads_and_forwards_attachment():
     async def capture(frame, text):
         sent.append(text)
 
-    client = _media_client(handler, downloads={"u": (b"pngdata", "pic.png")})
+    client = _media_client(handler, downloads={"u": {"buffer": b"pngdata", "filename": "pic.png"}})
     client._send_reply = capture
 
     await client._on_image(
@@ -133,7 +133,7 @@ async def test_on_file_maps_to_document_and_falls_back_name():
     async def handler(from_user, content, attachments=()):
         received.append(attachments)
 
-    client = _media_client(handler, downloads={"u": (b"data", None)})
+    client = _media_client(handler, downloads={"u": {"buffer": b"data", "filename": None}})
 
     async def noop(frame, text):
         pass
@@ -170,7 +170,10 @@ async def test_on_mixed_combines_text_and_images():
     }
     client = _media_client(
         handler,
-        downloads={"u1": (b"img1", None), "u2": (b"img2", "photo.jpg")},
+        downloads={
+            "u1": {"buffer": b"img1", "filename": None},
+            "u2": {"buffer": b"img2", "filename": "photo.jpg"},
+        },
     )
     client._send_reply = noop
 
@@ -204,7 +207,7 @@ async def test_on_mixed_accepts_legacy_type_key():
             },
         }
     }
-    client = _media_client(handler, downloads={"u": (b"img", None)})
+    client = _media_client(handler, downloads={"u": {"buffer": b"img", "filename": None}})
     client._send_reply = noop
 
     await client._on_mixed(frame)
@@ -245,3 +248,21 @@ async def test_download_failure_replies_and_skips_handler():
 
     assert received == []
     assert sent == [FILE_DOWNLOAD_FAILED_REPLY]
+
+
+# -- SDK API contract (guards against upstream drift; offline, no connection) --
+
+
+def test_sdk_api_contract():
+    """The pinned wecom-aibot-sdk surface this wrapper depends on."""
+    import asyncio
+    import inspect
+
+    from wecom_aibot_sdk import WSClient, generate_req_id
+
+    sig = inspect.signature(WSClient.__init__)
+    assert "bot_id" in sig.parameters
+    assert "secret" in sig.parameters
+    assert "max_reconnect_attempts" in sig.parameters
+    assert asyncio.iscoroutinefunction(WSClient.disconnect)
+    assert callable(generate_req_id)

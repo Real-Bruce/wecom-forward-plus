@@ -9,9 +9,9 @@ description = "Bridge between Enterprise WeChat bots and Dify"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
-    "wecom-aibot-python-sdk>=1.0.2",
+    "wecom-aibot-sdk>=1.0.8",
     "aiohttp>=3.9",
     "python-dotenv>=1.0",
     "aiosqlite>=0.20",

@@ -31,7 +31,7 @@ src/
 ├── admin_server.py       Authenticated admin web UI over the groups table
 ├── session_manager.py    Per-group session pools (TTL + cap + LRU eviction + reset)
 ├── dify_client.py        Async Dify chat-messages client (streaming) + file upload + SSE parsing
-├── wecom_client.py       Wrapper around wecom-aibot-python-sdk (long connection + media download)
+├── wecom_client.py       Wrapper around wecom-aibot-sdk (long connection + media download)
 ├── message_handler.py    Routes WeCom message -> session -> Dify -> reply text
 ├── attachment.py         Immutable description of one downloaded media item
 ├── web/static/           Admin UI single page (HTML + vanilla JS + CSS, no build step)
@@ -76,7 +76,7 @@ Error replies for file messages (defined in `src/constants.py`):
 
 ## Requirements
 
-- Python 3.9+
+- Python 3.10+
 - An Enterprise WeChat robot (bot id + secret from the admin console)
 - A Dify application with an API key
 

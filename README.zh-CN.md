@@ -31,7 +31,7 @@ src/
 ├── admin_server.py       带鉴权的管理后台 Web UI，维护 groups 表
 ├── session_manager.py    分组级会话池（TTL + 容量上限 + LRU 淘汰 + 重置）
 ├── dify_client.py        异步 Dify chat-messages 客户端（流式）+ 文件上传 + SSE 解析
-├── wecom_client.py       封装 wecom-aibot-python-sdk（长连接 + 媒体下载）
+├── wecom_client.py       封装 wecom-aibot-sdk（长连接 + 媒体下载）
 ├── message_handler.py    路由：企业微信消息 → 会话 → Dify → 回复文本
 ├── attachment.py         单个已下载媒体项的不可变描述
 ├── web/static/           管理页单页应用（HTML + 原生 JS + CSS，无构建步骤）
@@ -76,7 +76,7 @@ src/
 
 ## 环境要求
 
-- Python 3.9+
+- Python 3.10+
 - 一个企业微信机器人（bot id 和 secret，来自管理后台）
 - 一个已配好 API Key 的 Dify 应用
 

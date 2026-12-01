@@ -49,7 +49,6 @@ def setup_logging(log_dir: Path = Path("logs")) -> None:
 
     # Keep noisy third-party logs out of the way.
     logging.getLogger("aiohttp").setLevel(logging.WARNING)
-    logging.getLogger("pyee").setLevel(logging.WARNING)
 
 
 async def _run(config: Config) -> None:
@@ -88,7 +87,7 @@ async def _run_env(config: Config) -> None:
             await stop_event.wait()
         finally:
             for client in clients:
-                client.disconnect()
+                await client.disconnect()
             await dify_client.close()
     except Exception:
         await dify_client.close()

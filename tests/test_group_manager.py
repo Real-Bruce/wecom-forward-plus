@@ -33,7 +33,7 @@ class FakeClient:
             raise self.connect_error
         self.connected = True
 
-    def disconnect(self):
+    async def disconnect(self):
         self.disconnected = True
 
 

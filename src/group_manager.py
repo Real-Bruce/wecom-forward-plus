@@ -65,7 +65,7 @@ class GroupManager:
         for name in diff.removed:
             client = self._clients.pop(name, None)
             if client is not None:
-                self._disconnect(name, client)
+                await self._disconnect(name, client)
             self._sessions.remove_pool(name)
             self._store.remove(name)
             logger.info("Stopped WeCom client for group=%s", name)
@@ -73,7 +73,7 @@ class GroupManager:
         for group in diff.restarted:
             old = self._clients.pop(group.name, None)
             if old is not None:
-                self._disconnect(group.name, old)
+                await self._disconnect(group.name, old)
             # Keep the session pool: users keep their conversation ids.
             self._sessions.ensure_pool(group, self._global_ttl)
             self._store.put(group)
@@ -106,7 +106,7 @@ class GroupManager:
         self._connect_tasks.clear()
 
         for name, client in list(self._clients.items()):
-            self._disconnect(name, client)
+            await self._disconnect(name, client)
         self._clients.clear()
 
     def _start(self, group: GroupConfig) -> None:
@@ -141,12 +141,12 @@ class GroupManager:
 
         task.add_done_callback(_done)
 
-    def _disconnect(self, name: str, client: WeComClient) -> None:
+    async def _disconnect(self, name: str, client: WeComClient) -> None:
         task = self._connect_tasks.pop(name, None)
         if task is not None:
             task.cancel()
         try:
-            client.disconnect()
+            await client.disconnect()
         except Exception:
             logger.warning(
                 "Failed to disconnect client for group=%s", name, exc_info=True
