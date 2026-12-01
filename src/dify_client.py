@@ -26,6 +26,7 @@ import aiohttp
 # them via UPLOAD_*_FILE_SIZE_LIMIT env vars; a server-side 413 is mapped to a
 # friendly reply by the caller either way).
 MAX_IMAGE_FILE_BYTES = 10 * 1024 * 1024
+MAX_VIDEO_FILE_BYTES = 100 * 1024 * 1024
 MAX_DOCUMENT_FILE_BYTES = 15 * 1024 * 1024
 
 

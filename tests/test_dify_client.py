@@ -1,5 +1,7 @@
 """Tests for SSE parsing, stream accumulation and upload parsing (no network)."""
 
+import mimetypes
+
 import pytest
 
 from src.dify_client import (
@@ -109,3 +111,11 @@ def test_parse_upload_payload_rejects_non_dict():
         parse_upload_payload(None)
     with pytest.raises(DifyError, match="missing file id"):
         parse_upload_payload("oops")
+
+
+def test_upload_mime_types_cover_forwarded_categories():
+    # Dify answers 415 when the multipart file part carries no MIME type;
+    # every filename fallback we produce must keep guessing a concrete type.
+    assert mimetypes.guess_type("video.mp4")[0] == "video/mp4"
+    assert mimetypes.guess_type("image-1.png")[0] == "image/png"
+    assert mimetypes.guess_type("clip.mov")[0] == "video/quicktime"

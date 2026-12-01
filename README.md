@@ -14,7 +14,7 @@ Dify  <=>  wecom-forward-plus  <=>  企业微信机器人
 
 - **Multiple groups** — each group pairs one WeCom robot with one Dify app API key and can be configured independently.
 - **WeCom account name as `user`** — the sender's account name is sent to Dify as `wx_<account>` (e.g. `zhangsan` → `wx_zhangsan`), so each user keeps their own conversation history.
-- **File & image forwarding** — images, files (Word/PDF/…) and mixed image+text messages are downloaded from WeCom, uploaded to Dify, and sent with the `files` parameter; voice messages stay auto-transcribed.
+- **File, image & video forwarding** — images, videos, files (Word/PDF/…) and mixed image+text messages are downloaded from WeCom, uploaded to Dify, and sent with the `files` parameter; voice messages stay auto-transcribed.
 - **Session management** — per-group session pools with a TTL (default 5 minutes of inactivity), a per-group cap (default 200), least-recently-used eviction, and keyword-triggered resets.
 - **Streaming Dify replies** — uses Dify's `streaming` response mode and accumulates the full answer before replying.
 - **Resilience** — automatic WeCom reconnection (exponential backoff), reply retries, and sanitized error handling (Dify failures return a friendly message instead of crashing).
@@ -46,24 +46,26 @@ Flow of a single message:
 4. Media attachments are size-checked locally, then uploaded via `POST /files/upload` under the same `wx_<account>` user, and referenced from the `files` array of `POST /chat-messages` (which is called with `response_mode="streaming"`).
 5. The streamed answer is accumulated, the returned `conversation_id` is stored, and the answer is sent back to WeCom.
 
-## File and image forwarding
+## File, image and video forwarding
 
 The following WeCom message types are forwarded to Dify:
 
 | WeCom message | Sent to Dify as |
 | --- | --- |
 | Image | one `files[]` entry with `type: "image"` |
+| Video | one `files[]` entry with `type: "video"` |
 | File (Word, PDF, …) | one `files[]` entry with `type: "document"` |
 | Mixed (image + text) | the text as `query` plus one `files[]` entry per image |
 | Voice | auto-transcribed text (as before, no file is sent) |
 
 Details and caveats:
 
-- **Dify prerequisites** — the target app must allow the corresponding file types in its file-upload settings (and enable vision for image understanding); otherwise the upload is rejected and the user receives the upload-failed reply.
+- **Dify prerequisites** — the target app must allow the corresponding file types in its file-upload settings (enable vision for image understanding; check the video type for video understanding) and use a model that accepts video input; otherwise the upload is rejected and the user receives the upload-failed reply. Note that Dify **Agent apps ignore file references** — video understanding requires a Chatflow / chat assistant app.
 - **Default query** — when a file arrives with no accompanying text, the fixed message 「请处理我发送的文件」 is sent as the `query` (Dify requires a non-empty query).
-- **Size limits** — Dify's defaults (images 10 MB, other files 15 MB) are pre-checked locally so an oversized file gets an immediate friendly reply; a server-side `413` from a self-hosted instance with custom limits maps to the same reply.
+- **Size limits** — Dify's defaults (images 10 MB, videos 100 MB, other files 15 MB) are pre-checked locally so an oversized file gets an immediate friendly reply; a server-side `413` from a self-hosted instance with custom limits maps to the same reply.
 - **User identity** — the upload and the chat request both carry the same `wx_<account>` user, which Dify requires for referencing an uploaded file.
 - **Reset keywords** — a reset keyword arriving *with* an attachment still forwards the message (no reset happens).
+- **Videos sent as files** — a video forwarded through WeCom's "file" message (rather than the video message) still goes through the document path with its 15 MB limit; only the dedicated video message uses the video category.
 
 Error replies for file messages (defined in `src/constants.py`):
 
@@ -71,7 +73,7 @@ Error replies for file messages (defined in `src/constants.py`):
 | --- | --- |
 | WeCom download/decryption failed | 文件下载失败，请稍后重试 |
 | Dify upload failed | 文件上传失败，请稍后重试 |
-| File exceeds the size limit | 文件超出大小限制（图片最大10MB，其他文件最大15MB），请压缩后重试 |
+| File exceeds the size limit | 文件超出大小限制（图片最大10MB，视频最大100MB，其他文件最大15MB），请压缩后重试 |
 | Downloaded file is empty | 文件内容为空，请检查后重新发送 |
 
 ## Requirements

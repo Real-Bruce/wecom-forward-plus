@@ -16,7 +16,7 @@ FILE_DOWNLOAD_FAILED_REPLY = "文件下载失败，请稍后重试"
 FILE_UPLOAD_FAILED_REPLY = "文件上传失败，请稍后重试"
 
 # Pre-checked local size guard or Dify HTTP 413.
-FILE_TOO_LARGE_REPLY = "文件超出大小限制（图片最大10MB，其他文件最大15MB），请压缩后重试"
+FILE_TOO_LARGE_REPLY = "文件超出大小限制（图片最大10MB，视频最大100MB，其他文件最大15MB），请压缩后重试"
 
 # Downloaded media is empty (0 bytes).
 FILE_EMPTY_FILE_REPLY = "文件内容为空，请检查后重新发送"

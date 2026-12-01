@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Awaitable, Callable, Optional, Sequence
 
-from .attachment import Attachment, KIND_IMAGE
+from .attachment import Attachment, KIND_DOCUMENT, KIND_IMAGE, KIND_VIDEO
 from .config import Config
 from .constants import (
     ERROR_REPLY,
@@ -20,11 +20,21 @@ from .dify_client import (
     DifyError,
     MAX_DOCUMENT_FILE_BYTES,
     MAX_IMAGE_FILE_BYTES,
+    MAX_VIDEO_FILE_BYTES,
 )
 from .config_store import GroupStore
 from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
+
+# Dify's per-category upload limits, keyed by the attachment kind (which is
+# exactly the ``files[].type`` sent to Dify). Unknown kinds fall back to the
+# smallest general limit.
+MAX_FILE_BYTES_BY_KIND = {
+    KIND_IMAGE: MAX_IMAGE_FILE_BYTES,
+    KIND_VIDEO: MAX_VIDEO_FILE_BYTES,
+    KIND_DOCUMENT: MAX_DOCUMENT_FILE_BYTES,
+}
 
 
 class MessageHandler:
@@ -35,7 +45,7 @@ class MessageHandler:
     calls the Dify streaming API, persists the returned ``conversation_id`` and
     returns the accumulated answer.
 
-    Messages carrying attachments (images, files, mixed) are validated locally,
+    Messages carrying attachments (images, files, videos, mixed) are validated locally,
     uploaded to Dify under the same ``wx_<account>`` user that later references
     them, and sent with the ``files`` parameter.
 
@@ -154,11 +164,7 @@ class MessageHandler:
                     dify_user,
                 )
                 return [], FILE_EMPTY_FILE_REPLY
-            limit = (
-                MAX_IMAGE_FILE_BYTES
-                if attachment.kind == KIND_IMAGE
-                else MAX_DOCUMENT_FILE_BYTES
-            )
+            limit = MAX_FILE_BYTES_BY_KIND.get(attachment.kind, MAX_DOCUMENT_FILE_BYTES)
             if len(attachment.data) > limit:
                 logger.warning(
                     "Attachment %s exceeds %d bytes for group=%s user=%s",

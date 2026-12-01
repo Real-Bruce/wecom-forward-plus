@@ -1,6 +1,6 @@
 """Tests for the WeCom client routing glue (no real WebSocket needed)."""
 
-from src.attachment import Attachment, KIND_DOCUMENT, KIND_IMAGE
+from src.attachment import Attachment, KIND_DOCUMENT, KIND_IMAGE, KIND_VIDEO
 from src.constants import ERROR_REPLY, FILE_DOWNLOAD_FAILED_REPLY
 from src.wecom_client import WeComClient
 
@@ -145,6 +145,148 @@ async def test_on_file_maps_to_document_and_falls_back_name():
     )
 
     assert received[0] == (Attachment("file", b"data", KIND_DOCUMENT),)
+
+
+# -- media (video) -----------------------------------------------------------
+
+
+def _video_frame(url="u", aeskey="k", text=None):
+    body = {"from": {"userid": "zhangsan"}, "video": {"url": url, "aeskey": aeskey}}
+    if text is not None:
+        body["text"] = {"content": text}
+    return {"body": body}
+
+
+async def test_on_video_downloads_and_forwards_attachment():
+    received = []
+
+    async def handler(from_user, content, attachments=()):
+        received.append((from_user, content, attachments))
+        return "ok"
+
+    sent = []
+
+    async def capture(frame, text):
+        sent.append(text)
+
+    client = _media_client(
+        handler, downloads={"u": {"buffer": b"mp4data", "filename": "clip.mp4"}}
+    )
+    client._send_reply = capture
+
+    await client._on_video(_video_frame())
+
+    from_user, content, attachments = received[0]
+    assert from_user == "zhangsan"
+    assert content == ""
+    assert attachments == (Attachment("clip.mp4", b"mp4data", KIND_VIDEO),)
+    assert sent == ["ok"]
+
+
+async def test_on_video_falls_back_name_to_mp4():
+    received = []
+
+    async def handler(from_user, content, attachments=()):
+        received.append(attachments)
+
+    client = _media_client(
+        handler, downloads={"u": {"buffer": b"mp4data", "filename": None}}
+    )
+
+    async def noop(frame, text):
+        pass
+
+    client._send_reply = noop
+
+    await client._on_video(_video_frame())
+
+    # video.mp4 keeps the MIME guess at video/mp4, which Dify's upload requires.
+    assert received[0] == (Attachment("video.mp4", b"mp4data", KIND_VIDEO),)
+
+
+async def test_on_video_keeps_server_filename():
+    received = []
+
+    async def handler(from_user, content, attachments=()):
+        received.append(attachments)
+
+    client = _media_client(
+        handler, downloads={"u": {"buffer": b"movdata", "filename": '"demo.mov"'}}
+    )
+
+    async def noop(frame, text):
+        pass
+
+    client._send_reply = noop
+
+    await client._on_video(_video_frame())
+
+    assert received[0] == (Attachment("demo.mov", b"movdata", KIND_VIDEO),)
+
+
+async def test_on_video_without_url_replies_download_failed():
+    received = []
+
+    async def handler(from_user, content, attachments=()):
+        received.append(content)
+        raise AssertionError("handler must not run when the video has no url")
+
+    sent = []
+
+    async def capture(frame, text):
+        sent.append(text)
+
+    client = _media_client(handler, downloads={})
+    client._send_reply = capture
+
+    await client._on_video(_video_frame(url=None))
+
+    assert received == []
+    assert sent == [FILE_DOWNLOAD_FAILED_REPLY]
+
+
+async def test_on_video_download_failure_replies_and_skips_handler():
+    received = []
+
+    async def handler(from_user, content, attachments=()):
+        received.append(content)
+        raise AssertionError("handler must not run on download failure")
+
+    sent = []
+
+    async def capture(frame, text):
+        sent.append(text)
+
+    client = _media_client(handler, error=RuntimeError("download boom"))
+    client._send_reply = capture
+
+    await client._on_video(_video_frame())
+
+    assert received == []
+    assert sent == [FILE_DOWNLOAD_FAILED_REPLY]
+
+
+async def test_on_video_empty_content_still_routes():
+    received = []
+
+    async def handler(from_user, content, attachments=()):
+        received.append((content, attachments))
+
+    client = _media_client(
+        handler, downloads={"u": {"buffer": b"mp4data", "filename": "clip.mp4"}}
+    )
+
+    async def noop(frame, text):
+        pass
+
+    client._send_reply = noop
+
+    # No text anywhere: the non-empty attachment alone must forward.
+    await client._on_video(_video_frame())
+
+    content, attachments = received[0]
+    assert content == ""
+    assert len(attachments) == 1
 
 
 async def test_on_mixed_combines_text_and_images():

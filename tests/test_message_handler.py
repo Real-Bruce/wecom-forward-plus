@@ -1,6 +1,6 @@
 """Tests for the message routing logic (reset keyword + Dify call)."""
 
-from src.attachment import Attachment, KIND_DOCUMENT, KIND_IMAGE
+from src.attachment import Attachment, KIND_DOCUMENT, KIND_IMAGE, KIND_VIDEO
 from src.config import Config, GroupConfig
 from src.constants import (
     ERROR_REPLY,
@@ -15,6 +15,7 @@ from src.dify_client import (
     DifyStreamResult,
     DifyUploadedFile,
     MAX_IMAGE_FILE_BYTES,
+    MAX_VIDEO_FILE_BYTES,
 )
 from src.config_store import GroupStore
 from src.message_handler import MessageHandler
@@ -258,6 +259,85 @@ async def test_reset_keyword_with_attachment_still_forwards():
 
     assert reply == "done"
     assert dify.calls[0]["query"] == "开启新对话"  # text used, not the default
+    assert len(dify.calls[0]["files"]) == 1
+    assert sessions.size() == 1  # no reset happened
+
+
+# -- video attachments ---------------------------------------------------------
+
+
+def _video(data=b"mp4", filename="clip.mp4"):
+    return Attachment(filename, data, KIND_VIDEO)
+
+
+async def test_video_under_100mb_passes():
+    dify = RecordingDifyClient(results=[DifyStreamResult(answer="done")])
+    handler, _ = _handler(_config(), dify)
+
+    # 20 MB: above every other category's limit, only the video tier fits.
+    big = _video(data=b"v" * (20 * 1024 * 1024))
+    reply = await handler.handle("group-1", "zhangsan", "", [big])
+
+    assert reply == "done"
+    assert len(dify.uploads) == 1
+
+
+async def test_video_over_limit_fails_fast():
+    dify = RecordingDifyClient(results=[DifyStreamResult(answer="done")])
+    handler, _ = _handler(_config(), dify)
+
+    big = _video(data=b"v" * (MAX_VIDEO_FILE_BYTES + 1))
+    reply = await handler.handle("group-1", "zhangsan", "", [big])
+
+    assert reply == FILE_TOO_LARGE_REPLY
+    assert dify.uploads == []  # no upload attempted
+    assert dify.calls == []  # no chat call either
+
+
+async def test_video_ref_uses_type_video():
+    dify = RecordingDifyClient(results=[DifyStreamResult(answer="done")])
+    handler, _ = _handler(_config(), dify)
+
+    reply = await handler.handle("group-1", "zhangsan", "看看这段视频", [_video()])
+
+    assert reply == "done"
+    assert dify.calls[0]["files"] == [
+        {"type": "video", "transfer_method": "local_file", "upload_file_id": "fid-1"}
+    ]
+
+
+async def test_video_only_uses_default_query_and_consistent_user():
+    dify = RecordingDifyClient(results=[DifyStreamResult(answer="done")])
+    handler, _ = _handler(_config(), dify)
+
+    reply = await handler.handle("group-1", "zhangsan", "", [_video()])
+
+    assert reply == "done"
+    assert dify.uploads[0]["user"] == "wx_zhangsan"
+    assert dify.calls[0]["query"] == FILE_DEFAULT_QUERY
+    assert dify.calls[0]["user"] == dify.uploads[0]["user"]  # same owner
+
+
+async def test_video_upload_413_maps_to_too_large():
+    dify = RecordingDifyClient(
+        results=[DifyStreamResult(answer="done")],
+        upload_error=DifyError("payload too large", status=413),
+    )
+    handler, _ = _handler(_config(), dify)
+
+    reply = await handler.handle("group-1", "zhangsan", "", [_video()])
+
+    assert reply == FILE_TOO_LARGE_REPLY
+
+
+async def test_reset_keyword_with_video_still_forwards():
+    dify = RecordingDifyClient(results=[DifyStreamResult(answer="done")])
+    handler, sessions = _handler(_config(), dify)
+
+    reply = await handler.handle("group-1", "zhangsan", "开启新对话", [_video()])
+
+    assert reply == "done"
+    assert dify.calls[0]["query"] == "开启新对话"
     assert len(dify.calls[0]["files"]) == 1
     assert sessions.size() == 1  # no reset happened
 

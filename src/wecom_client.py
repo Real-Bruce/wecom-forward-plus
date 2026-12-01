@@ -5,7 +5,7 @@ robot. It extracts the sender and text content from incoming frames, delegates
 to a handler coroutine, and sends the produced reply back through the same
 WebSocket frame.
 
-Media messages (image / file / mixed) are downloaded and decrypted here —
+Media messages (image / file / video / mixed) are downloaded and decrypted here —
 only this class holds the SDK client, and the WeCom media URLs expire after
 ~5 minutes, so the download must happen inside the event handler before any
 Dify awaits. Voice messages are auto-transcribed by WeCom and reuse the text
@@ -27,7 +27,7 @@ from typing import Awaitable, Callable, Mapping, Optional, Sequence
 
 from wecom_aibot_sdk import WSClient, generate_req_id
 
-from .attachment import Attachment, KIND_DOCUMENT, KIND_IMAGE
+from .attachment import Attachment, KIND_DOCUMENT, KIND_IMAGE, KIND_VIDEO
 from .constants import ERROR_REPLY, FILE_DOWNLOAD_FAILED_REPLY
 
 logger = logging.getLogger(__name__)
@@ -61,6 +61,7 @@ class WeComClient:
         self._client.on("message.voice", self._on_voice)
         self._client.on("message.image", self._on_image)
         self._client.on("message.file", self._on_file)
+        self._client.on("message.video", self._on_video)
         self._client.on("message.mixed", self._on_mixed)
         self._client.on("event.disconnected_event", self._on_displaced)
         self._client.on("disconnected", self._on_disconnected)
@@ -87,6 +88,23 @@ class WeComClient:
     async def _on_file(self, frame) -> None:
         body = frame.get("body") or {}
         await self._route_media(frame, [body.get("file") or {}], KIND_DOCUMENT, "file")
+
+    async def _on_video(self, frame) -> None:
+        # The video frame body schema has no official documentation; like
+        # image/file it is assumed to carry {"url": ..., "aeskey": ...}.
+        # The fallback filename keeps the MIME guess at video/mp4, which Dify
+        # requires on the upload (415 otherwise).
+        body = frame.get("body") or {}
+        video = body.get("video") or {}
+        if not video.get("url"):
+            # Log field names only (never values) so a schema drift is
+            # diagnosable without leaking any media metadata.
+            logger.warning(
+                "Video frame without url (group=%s), body keys=%s",
+                self._group_id,
+                sorted(video),
+            )
+        await self._route_media(frame, [video], KIND_VIDEO, "video.mp4")
 
     async def _on_mixed(self, frame) -> None:
         body = frame.get("body") or {}

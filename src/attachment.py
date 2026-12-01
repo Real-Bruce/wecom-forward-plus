@@ -12,6 +12,7 @@ from dataclasses import dataclass
 # Dify file categories an incoming WeCom media item can map to ("files[].type").
 KIND_IMAGE = "image"
 KIND_DOCUMENT = "document"
+KIND_VIDEO = "video"
 
 
 @dataclass(frozen=True)
@@ -20,4 +21,4 @@ class Attachment:
 
     filename: str  # always non-empty; producer applies a fallback when WeCom gives none
     data: bytes
-    kind: str  # KIND_IMAGE | KIND_DOCUMENT
+    kind: str  # KIND_IMAGE | KIND_DOCUMENT | KIND_VIDEO
